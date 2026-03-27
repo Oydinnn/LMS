@@ -1,0 +1,361 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// --- ENUMS ---
+
+enum Role {
+  SUPERADMIN
+  ADMIN
+  MENTOR
+  ASSISTANT
+  STUDENT
+}
+
+enum CourseLevel {
+  BEGINNER
+  PRE_INTERMEDIATE
+  INTERMEDIATE
+  UPPER_INTERMEDIATE
+  ADVANCED
+}
+
+enum PaidVia {
+  PAYME
+  CLICK
+  CASH
+}
+
+enum HomeworkSubStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ExamAnswer {
+  variantA
+  variantB
+  variantC
+  variantD
+}
+
+// --- MODELS ---
+
+model User {
+  id       Int     @id @default(autoincrement())
+  phone    String  @unique
+  // email    String  @unique
+  password String
+  role     Role    @default(STUDENT)
+  fullName String
+  image    String?
+
+  mentorProfile          MentorProfile?
+  courses                Course[]
+  assignedCourses        AssignedCourse[]
+  purchasedCourses       PurchasedCourse[]
+  ratings                Rating[]
+  lastActivity           LastActivity?
+  lessonViews            LessonView[]
+  submissions            HomeworkSubmission[]
+  examResults            ExamResult[]
+  questions              Question[]
+  answers                QuestionAnswer[]
+  student_exam_questions StudentExamQuestion[]
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@map("users")
+}
+
+model MentorProfile {
+  id         Int     @id @default(autoincrement())
+  about      String? @db.Text
+  job        String?
+  experience Int
+  telegram   String?
+  instagram  String?
+  linkedin   String?
+  facebook   String?
+  github     String?
+  website    String?
+
+  userId Int  @unique @map("user_id")
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@map("mentor_profiles")
+}
+
+model CourseCategory {
+  id         Int      @id @default(autoincrement())
+  name       String
+  created_at DateTime @default(now())
+  courses    Course[]
+
+  @@map("course_categories")
+}
+
+model Course {
+  id          String      @id @default(uuid()) @db.Uuid
+  name        String
+  about       String      @db.Text
+  price       Decimal     @db.Decimal(10, 2)
+  banner      String
+  intro_video String?     @map("intro_video")
+  level       CourseLevel @default(BEGINNER)
+  published   Boolean     @default(false)
+
+  category_id Int            @map("category_id")
+  category    CourseCategory @relation(fields: [category_id], references: [id], onDelete: Cascade)
+
+  mentor_id Int  @map("mentor_id")
+  mentor    User @relation(fields: [mentor_id], references: [id], onDelete: Cascade)
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  sections          SectionLesson[]
+  assigned_students AssignedCourse[]
+  purchased_by      PurchasedCourse[]
+  ratings           Rating[]
+  questions         Question[]
+  activities        LastActivity[]
+
+  @@map("courses")
+}
+
+model SectionLesson {
+  id        Int    @id @default(autoincrement())
+  name      String
+  course_id String @map("course_id") @db.Uuid
+  course    Course @relation(fields: [course_id], references: [id], onDelete: Cascade)
+
+  created_at DateTime @default(now())
+
+  lessons                Lesson[]
+  exams                  Exam[]
+  results                ExamResult[]
+  activities             LastActivity[]
+  student_exam_questions StudentExamQuestion[]
+
+  @@map("section_lessons")
+}
+
+model Lesson {
+  id         String @id @default(uuid()) @db.Uuid
+  name       String
+  about      String @db.Text
+  video      String
+
+  section_id Int           @map("section_id")
+  section    SectionLesson @relation(fields: [section_id], references: [id], onDelete: Cascade)
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  views      LessonView[]
+  files      LessonFile[]
+  homework   Homework?
+  activities LastActivity[]
+
+  @@map("lessons")
+}
+
+model Homework {
+  id        Int      @id @default(autoincrement())
+  task      String   @db.Text
+  file      String?
+  lesson_id String   @unique @map("lesson_id") @db.Uuid
+  lesson    Lesson   @relation(fields: [lesson_id], references: [id], onDelete: Cascade)
+
+  created_at  DateTime             @default(now())
+  submissions HomeworkSubmission[]
+
+  @@map("homeworks")
+}
+
+model HomeworkSubmission {
+  id          Int               @id @default(autoincrement())
+  text        String?           @db.Text
+  file        String
+  reason      String?           @db.Text
+  status      HomeworkSubStatus @default(PENDING)
+  homework_id Int               @map("homework_id")
+  homework    Homework          @relation(fields: [homework_id], references: [id], onDelete: Cascade)
+  user_id     Int               @map("user_id")
+  user        User              @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@map("homework_submissions")
+}
+
+model Exam {
+  id                Int           @id @default(autoincrement())
+  question          String        @db.Text
+  variantA          String
+  variantB          String
+  variantC          String
+  variantD          String
+  answer            ExamAnswer
+  section_lesson_id Int           @map("section_lesson_id")
+  section           SectionLesson @relation(fields: [section_lesson_id], references: [id], onDelete: Cascade)
+
+  created_at      DateTime              @default(now())
+  student_answers StudentExamQuestion[]
+
+  @@map("exams")
+}
+
+model ExamResult {
+  id                Int           @id @default(autoincrement())
+  section_lesson_id Int           @map("section_lesson_id")
+  section           SectionLesson @relation(fields: [section_lesson_id], references: [id], onDelete: Cascade)
+  user_id           Int           @map("user_id")
+  user              User          @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  passed            Boolean
+  corrects          Int
+  wrongs            Int
+
+  created_at DateTime @default(now())
+  @@unique([user_id, section_lesson_id])
+  @@map("exam_results")
+}
+
+model PurchasedCourse {
+  course_id    String   @map("course_id") @db.Uuid
+  user_id      Int      @map("user_id")
+  amount       Decimal  @db.Decimal(10, 2)
+  paid_via     PaidVia  @map("paid_via")
+  purchased_at DateTime @default(now()) @map("purchased_at")
+
+  course Course @relation(fields: [course_id], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@id([course_id, user_id])
+  @@map("purchased_courses")
+}
+
+model Question {
+  id         Int      @id @default(autoincrement())
+  user_id    Int      @map("user_id")
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  course_id  String   @map("course_id") @db.Uuid
+  course     Course   @relation(fields: [course_id], references: [id], onDelete: Cascade)
+  text       String   @db.Text
+  file       String?
+  read       Boolean  @default(false)
+  created_at DateTime @default(now())
+
+  answer QuestionAnswer?
+
+  @@map("questions")
+}
+
+model QuestionAnswer {
+  id          Int      @id @default(autoincrement())
+  question_id Int      @unique @map("question_id")
+  question    Question @relation(fields: [question_id], references: [id], onDelete: Cascade)
+  user_id     Int      @map("user_id")
+  user        User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  text        String   @db.Text
+  file        String?
+  created_at  DateTime @default(now())
+
+  @@map("question_answers")
+}
+
+model Rating {
+  id         Int      @id @default(autoincrement())
+  rate       Int
+  comment    String   @db.Text
+  course_id  String   @map("course_id") @db.Uuid
+  course     Course   @relation(fields: [course_id], references: [id], onDelete: Cascade)
+  user_id    Int      @map("user_id")
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  created_at DateTime @default(now())
+
+  @@map("ratings")
+}
+
+model LastActivity {
+  id      Int  @id @default(autoincrement())
+  user_id Int  @unique @map("user_id")
+  user    User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  course_id String? @map("course_id") @db.Uuid
+  course    Course? @relation(fields: [course_id], references: [id])
+
+  section_id Int?           @map("section_id")
+  section    SectionLesson? @relation(fields: [section_id], references: [id])
+
+  lesson_id String? @map("lesson_id") @db.Uuid
+  lesson    Lesson? @relation(fields: [lesson_id], references: [id])
+
+  url        String?
+  updated_at DateTime @updatedAt
+
+  @@map("last_activities")
+}
+
+model LessonView {
+  lesson_id String  @map("lesson_id") @db.Uuid
+  lesson    Lesson  @relation(fields: [lesson_id], references: [id], onDelete: Cascade)
+  user_id   Int     @map("user_id")
+  user      User    @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  view      Boolean @default(true)
+
+  @@id([lesson_id, user_id])
+  @@map("lesson_views")
+}
+
+model LessonFile {
+  id         Int      @id @default(autoincrement())
+  file       String
+  note       String?
+  lesson_id  String   @map("lesson_id") @db.Uuid
+  lesson     Lesson   @relation(fields: [lesson_id], references: [id], onDelete: Cascade)
+  created_at DateTime @default(now())
+
+  @@map("lesson_files")
+}
+
+model AssignedCourse {
+  user_id    Int      @map("user_id")
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  course_id  String   @map("course_id") @db.Uuid
+  course     Course   @relation(fields: [course_id], references: [id], onDelete: Cascade)
+  created_at DateTime @default(now())
+
+  @@id([user_id, course_id])
+  @@map("assigned_courses")
+}
+
+model StudentExamQuestion {
+  id Int @id @default(autoincrement())
+
+  exam_id Int  @map("exam_id")
+  exam    Exam @relation(fields: [exam_id], references: [id], onDelete: Cascade)
+
+  user_id Int  @map("user_id")
+  user    User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  student_answer ExamAnswer @map("student_answer")
+  is_correct     Boolean    @map("is_correct")
+
+  section_lesson_id Int           @map("section_lesson_id")
+  section           SectionLesson @relation(fields: [section_lesson_id], references: [id], onDelete: Cascade)
+
+  created_at DateTime @default(now())
+
+  @@map("student_exam_questions")
+}
